@@ -11,8 +11,8 @@ import { PLUGIN_NAME } from '../settings';
  */
 export class IntelliClimaPlatform implements DynamicPlatformPlugin {
 
-  public readonly Service: typeof Service = this.api.hap.Service;
-  public readonly Characteristic: typeof Characteristic = this.api.hap.Characteristic;
+  public readonly Service: typeof Service;
+  public readonly Characteristic: typeof Characteristic;
 
   // this is used to track restored cached accessories
   public readonly accessories: PlatformAccessory[] = [];
@@ -22,6 +22,9 @@ export class IntelliClimaPlatform implements DynamicPlatformPlugin {
     public readonly config: PlatformConfig,
     public readonly api: API,
   ) {
+    this.Service = api.hap.Service;
+    this.Characteristic = api.hap.Characteristic;
+
     this.log.debug('Finished initializing platform:', this.config.name);
 
     // only load if configured

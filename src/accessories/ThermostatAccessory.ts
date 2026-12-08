@@ -1,4 +1,4 @@
-import { API, Characteristic, Logger, PlatformAccessory, PlatformConfig, Service } from 'homebridge';
+import { API, Characteristic, CharacteristicValue, Logger, PlatformAccessory, PlatformConfig, Service } from 'homebridge';
 import { IntelliClimaAPIConsumer } from '../intelliclima/intelliclima-api-consumer';
 import { PLATFORM_NAME, PLUGIN_NAME } from '../settings';
 import { IntelliClimaGetDeviceResponse } from '../intelliclima/intelliclima-types';
@@ -79,8 +79,8 @@ export class ThermostatAccesory {
     return this.platformAccessory?.UUID ?? this.api.hap.uuid.generate(this.id);
   }
 
-  private readonly Service: typeof Service = this.api.hap.Service;
-  private readonly Characteristic: typeof Characteristic = this.api.hap.Characteristic;
+  private readonly Service: typeof Service;
+  private readonly Characteristic: typeof Characteristic;
   private platformAccessory?: PlatformAccessory;
   private thermostatService?: Service;
   private temperatureSensorService?: Service;
@@ -196,9 +196,9 @@ export class ThermostatAccesory {
   /**
    * Handle requests to set the "Target Heating Cooling State" characteristic
    */
-  async handleTargetHeatingCoolingStateSet(value) {
+  async handleTargetHeatingCoolingStateSet(value: CharacteristicValue) {
     this.log.debug('Triggered SET TargetHeatingCoolingState:', value);
-    await this.intelliclimaAPIConsumer.changeMode(this, value);
+    await this.intelliclimaAPIConsumer.changeMode(this, value as ThermostatStatusEnum);
   }
 
   /**
@@ -229,10 +229,10 @@ export class ThermostatAccesory {
   /**
    * Handle requests to set the "Target Temperature" characteristic
    */
-  async handleTargetTemperatureSet(value) {
-    const actualTemperature = this.temperatureDisplayUnits === 'CELSIUS' ? value : ThermostatAccesory.fromFahrenheitToCelsius(value);
+  async handleTargetTemperatureSet(value: CharacteristicValue) {
+    const actualTemperature = this.temperatureDisplayUnits === 'CELSIUS' ? value as number : ThermostatAccesory.fromFahrenheitToCelsius(value as number);
     this.log.debug('Triggered SET TargetTemperature:', actualTemperature);
-    await this.intelliclimaAPIConsumer.setDeviceTargetTemperature(this, actualTemperature);
+    await this.intelliclimaAPIConsumer.setDeviceTargetTemperature(this, actualTemperature as number);
   }
 
   /**
@@ -252,7 +252,7 @@ export class ThermostatAccesory {
   /**
    * Handle requests to set the "Temperature Display Units" characteristic
    */
-  handleTemperatureDisplayUnitsSet(value) {
+  handleTemperatureDisplayUnitsSet(value: CharacteristicValue) {
     this.log.debug('Triggered SET TemperatureDisplayUnits:', value);
     if (value === this.Characteristic.TemperatureDisplayUnits.CELSIUS) {
       this.temperatureDisplayUnits = 'CELSIUS';

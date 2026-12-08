@@ -1,7 +1,7 @@
 import {
   createHash,
   randomUUID,
-} from 'crypto';
+} from 'node:crypto';
 import { Logger, PlatformConfig } from 'homebridge';
 import axios from 'axios';
 import { FCIC_CONFIG_SERVER_HTTP, FCIC_CONFIG_API_FOLDER_MONO } from '../settings';
@@ -166,7 +166,6 @@ export class IntelliClimaAPIConsumer {
       this.deviceIds = getHousesResponse.houses[this.houseId].map((device) => device.id);
     } catch (error) {
       this.log.error(`Error while getting houses for user: ${this.userId}`);
-      console.error(error);
       this.log.debug(JSON.stringify(error));
       return;
     }
