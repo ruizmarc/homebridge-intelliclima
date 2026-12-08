@@ -4,15 +4,15 @@ import {
 } from 'node:crypto';
 import { Logger, PlatformConfig } from 'homebridge';
 import axios from 'axios';
-import { FCIC_CONFIG_SERVER_HTTP, FCIC_CONFIG_API_FOLDER_MONO } from '../settings';
+import { FCIC_CONFIG_SERVER_HTTP, FCIC_CONFIG_API_FOLDER_MONO } from '../settings.js';
 import {
   IntelliClimaGetDeviceBody,
   IntelliClimaGetDeviceResponse,
   IntelliClimaGetHousesResponse,
   IntelliClimaLoginBody,
   IntelliClimaLoginResponse,
-} from './intelliclima-types';
-import { ThermostatAccesory, ThermostatStatusEnum } from '../accessories/ThermostatAccessory';
+} from './intelliclima-types.js';
+import { ThermostatAccesory, ThermostatStatusEnum } from '../accessories/ThermostatAccessory.js';
 
 export class IntelliClimaAPIConsumer {
 

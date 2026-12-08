@@ -1,7 +1,7 @@
 import { API, Characteristic, CharacteristicValue, Logger, PlatformAccessory, PlatformConfig, Service } from 'homebridge';
-import { IntelliClimaAPIConsumer } from '../intelliclima/intelliclima-api-consumer';
-import { PLATFORM_NAME, PLUGIN_NAME } from '../settings';
-import { IntelliClimaGetDeviceResponse } from '../intelliclima/intelliclima-types';
+import { IntelliClimaAPIConsumer } from '../intelliclima/intelliclima-api-consumer.js';
+import { PLATFORM_NAME, PLUGIN_NAME } from '../settings.js';
+import { IntelliClimaGetDeviceResponse } from '../intelliclima/intelliclima-types.js';
 
 export enum ThermostatStatusEnum {
   OFF = 0,

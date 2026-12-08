@@ -1,8 +1,8 @@
 import { API, DynamicPlatformPlugin, Logger, PlatformAccessory, PlatformConfig, Service, Characteristic } from 'homebridge';
 
-import { IntelliClimaAPIConsumer } from '../intelliclima/intelliclima-api-consumer';
-import { ThermostatAccesory } from '../accessories/ThermostatAccessory';
-import { PLUGIN_NAME } from '../settings';
+import { IntelliClimaAPIConsumer } from '../intelliclima/intelliclima-api-consumer.js';
+import { ThermostatAccesory } from '../accessories/ThermostatAccessory.js';
+import { PLUGIN_NAME } from '../settings.js';
 
 /**
  * HomebridgePlatform
