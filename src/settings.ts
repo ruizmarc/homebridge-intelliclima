@@ -13,3 +13,7 @@ export const FCIC_CONFIG_API_FOLDER_MULTI = '/server_v1_multi/api/';
 export const FCIC_CONFIG_API_FOLDER_C800 = '/server_v1_mono/api/';
 
 export const FCIC_CONFIG_SERVER_HTTP = 'https://intelliclima.fantinicosmi.it';
+
+export const C800_MODELS = ['C800WiFi'];
+export const CH180_MODELS = ['CH180WiFi'];
+export const SUPPORTED_MODELS = [...C800_MODELS, ...CH180_MODELS];
