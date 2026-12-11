@@ -1,7 +1,9 @@
 import { API, Characteristic, CharacteristicValue, Logger, PlatformAccessory, PlatformConfig, Service } from 'homebridge';
 import { IntelliClimaAPIConsumer } from '../intelliclima/intelliclima-api-consumer.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from '../settings.js';
-import { IntelliClimaGetDeviceResponse } from '../intelliclima/intelliclima-types.js';
+import { IntelliClimaDevice, IntelliClimaGetDeviceResponse } from '../intelliclima/intelliclima-types.js';
+import { CHMode, CHSeason } from '../intelliclima/ch180-commands.js';
+import { CH180_MODELS } from '../settings.js';
 
 export enum ThermostatStatusEnum {
   OFF = 0,
@@ -17,6 +19,8 @@ interface ThermostatAccesoryStatus {
   targetTemperature: number;
   currentHumidity: number;
   temperatureDisplayUnits: 'CELSIUS' | 'FAHRENHEIT';
+  season: CHSeason;
+  zone: number;
 }
 
 interface ThermostatInfo {
@@ -45,15 +49,58 @@ export class ThermostatAccesory {
     return ThermostatStatusEnum.OFF;
   }
 
+  public static chModeToAccessoryStatus(mode: number | string): ThermostatStatusEnum {
+    switch (Number(mode)) {
+    case CHMode.MANUAL:
+    case CHMode.JOLLY:
+      return ThermostatStatusEnum.HEAT;
+    case CHMode.AUTO:
+    case CHMode.HOLIDAY:
+      return ThermostatStatusEnum.AUTO;
+    default:
+      return ThermostatStatusEnum.OFF;
+    }
+  }
+
+  private static chTargetTemperature(deviceData: IntelliClimaDevice, season: CHSeason): number {
+    const mode = Number(deviceData.c_mode);
+    // OFF reports the antifreeze setpoint (e.g. 5 °C) in tset, below HomeKit's minimum: show the manual one instead.
+    if (mode === CHMode.MANUAL || mode === CHMode.OFF) {
+      return Number(season === 1 ? deviceData.tmans : deviceData.tmanw);
+    }
+    if (mode === CHMode.JOLLY) {
+      return Number(season === 1 ? deviceData.jts : deviceData.jtw);
+    }
+    return Number(deviceData.tset);
+  }
+
   public static mapIntelliClimaDeviceResponseToThermostatAccesoryStatus(device: IntelliClimaGetDeviceResponse): ThermostatAccesoryStatus {
     const deviceData = device.data[0];
+    const season: CHSeason = Number(deviceData.ws) === 1 ? 1 : 0;
+    const zone = Number(deviceData.zone) || 0;
+    if (CH180_MODELS.includes(deviceData.model.modello)) {
+      const status = ThermostatAccesory.chModeToAccessoryStatus(deviceData.c_mode);
+      return {
+        currentStatus: status,
+        currentTargetStatus: status,
+        currentTemperature: Number(deviceData.t_amb),
+        targetTemperature: ThermostatAccesory.chTargetTemperature(deviceData, season),
+        // 255 means no humidity reading.
+        currentHumidity: Number(deviceData.rh) <= 100 ? Number(deviceData.rh) : 0,
+        temperatureDisplayUnits: 'CELSIUS',
+        season,
+        zone,
+      };
+    }
     return {
       currentStatus: ThermostatAccesory.intelliClimaStatusToAccessoryStatus(deviceData.c_mode),
-      currentTargetStatus: ThermostatAccesory.intelliClimaStatusToAccessoryStatus(deviceData.config.mode ?? deviceData.c_mode),
+      currentTargetStatus: ThermostatAccesory.intelliClimaStatusToAccessoryStatus(deviceData.config?.mode ?? deviceData.c_mode),
       currentTemperature: Number(deviceData.t_amb),
       targetTemperature: Number(deviceData.tmanw),
       currentHumidity: Number(deviceData.rh),
       temperatureDisplayUnits: 'CELSIUS',
+      season,
+      zone,
     };
   }
 
@@ -99,6 +146,8 @@ export class ThermostatAccesory {
     private targetTemperature: number,
     private currentHumidity: number,
     private temperatureDisplayUnits: 'CELSIUS' | 'FAHRENHEIT',
+    public season: CHSeason,
+    public zone: number,
     private readonly log: Logger,
     private readonly config: PlatformConfig,
     private readonly api: API,
@@ -119,6 +168,8 @@ export class ThermostatAccesory {
       this.targetTemperature = mappedDevice.targetTemperature;
       this.currentHumidity = mappedDevice.currentHumidity;
       this.temperatureDisplayUnits = mappedDevice.temperatureDisplayUnits;
+      this.season = mappedDevice.season;
+      this.zone = mappedDevice.zone;
       this.log.debug(JSON.stringify(mappedDevice, null, 2));
     } catch (error) {
       this.log.error(`Error while syncing accessory: ${this.name}`);
@@ -224,6 +275,11 @@ export class ThermostatAccesory {
   handleTargetTemperatureGet() {
     this.log.debug('Triggered GET TargetTemperature');
     return this.temperatureDisplayUnits === 'CELSIUS' ? this.targetTemperature : ThermostatAccesory.fromCelsiusToFahrenheit(this.targetTemperature);
+  }
+
+  /** Target temperature in Celsius, regardless of the display units. */
+  get targetTemperatureCelsius(): number {
+    return this.targetTemperature;
   }
 
   /**
