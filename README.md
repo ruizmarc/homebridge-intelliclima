@@ -55,6 +55,6 @@ Homebridge plugin for WiFi Thermostats manufactured by Fantini Cosmi and connect
 
 Fantini Cosmi do not provide any open/public API to interact with their devices. This plugin uses the same API that the official IntelliClima App uses and there is not documentation on how to interact with it, but just observing how the App behaves. This means that if Fantini Cosmi changes their API, this plugin might stop working.
 
-Currently, this plugin fully supports C800WiFi thermostats as it is the device I own. If you have a different device a huge part of the plugin will probably work, but some features might be broken. If you have a different device and you want to add support for it, please open an issue and I will do my best to add support for it with your support to test the device.
+Currently, this plugin fully supports C800WiFi thermostats as it is the device I own. CH180WiFi thermostats are also supported (power OFF, HEAT as manual mode with temperature, AUTO as program mode); COOL is not supported for CH180WiFi because it requires changing the season from the IntelliClima app. If you have a different device a huge part of the plugin will probably work, but some features might be broken. If you have a different device and you want to add support for it, please open an issue and I will do my best to add support for it with your support to test the device.
 
 IntelliClima Homebridge is a hobby project of mine, provided as-is, with no warranty whatsoever. I'm running it successfully at home since I created it, but your mileage might vary.

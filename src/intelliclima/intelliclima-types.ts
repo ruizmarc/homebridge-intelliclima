@@ -80,7 +80,7 @@ export interface IntelliClimaDevice {
   config: {
     mode: string;
     serial: string;
-  };
+  } | null;
   appdata: string;
   programs: string;
   last_online: string;

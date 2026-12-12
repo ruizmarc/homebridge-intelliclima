@@ -2,7 +2,7 @@ import { API, DynamicPlatformPlugin, Logger, PlatformAccessory, PlatformConfig, 
 
 import { IntelliClimaAPIConsumer } from '../intelliclima/intelliclima-api-consumer.js';
 import { ThermostatAccesory } from '../accessories/ThermostatAccessory.js';
-import { PLUGIN_NAME } from '../settings.js';
+import { PLUGIN_NAME, SUPPORTED_MODELS } from '../settings.js';
 
 /**
  * HomebridgePlatform
@@ -74,7 +74,7 @@ export class IntelliClimaPlatform implements DynamicPlatformPlugin {
 
     for (const device of devices) {
       const thermostatInfo = ThermostatAccesory.mapIntelliClimaDeviceResponseToThermostatInfo(device);
-      if (thermostatInfo.model !== 'C800WiFi') {
+      if (!SUPPORTED_MODELS.includes(thermostatInfo.model)) {
         this.log.warn(`Detected device with unsupported model ${thermostatInfo.model} named ${thermostatInfo.name}. Skipping...`);
         continue;
       }
@@ -90,6 +90,8 @@ export class IntelliClimaPlatform implements DynamicPlatformPlugin {
         thermostatAccessoryStatus.targetTemperature,
         thermostatAccessoryStatus.currentHumidity,
         thermostatAccessoryStatus.temperatureDisplayUnits,
+        thermostatAccessoryStatus.season,
+        thermostatAccessoryStatus.zone,
         this.log,
         this.config,
         this.api,
