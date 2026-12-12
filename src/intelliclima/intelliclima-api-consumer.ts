@@ -3,16 +3,15 @@ import {
   randomUUID,
 } from 'node:crypto';
 import { Logger, PlatformConfig } from 'homebridge';
-import { setTimeout as delay } from 'node:timers/promises';
 import axios from 'axios';
 import {
-  C800_MODELS,
-  CH180_MODELS,
   FCIC_CONFIG_API_FOLDER_MONO,
   FCIC_CONFIG_SERVER_HTTP,
   SUPPORTED_MODELS,
 } from '../settings.js';
-import { CH_PRE_MODE_CHANGE_FRAME, CHMode, manualTemperatureFrame, modeFrame } from './ch180-commands.js';
+import { C800Thermostat } from './thermostats/c800-thermostat.js';
+import { CH180Thermostat } from './thermostats/ch180-thermostat.js';
+import { ThermostatModel } from './thermostats/thermostat-model.js';
 import {
   IntelliClimaGetDeviceBody,
   IntelliClimaGetDeviceResponse,
@@ -22,20 +21,19 @@ import {
 } from './intelliclima-types.js';
 import { ThermostatAccesory, ThermostatStatusEnum } from '../accessories/ThermostatAccessory.js';
 
-/** Pause between consecutive frames, as the official app does. */
-const CH180_COMMAND_DELAY_MS = 2000;
-
 export class IntelliClimaAPIConsumer {
 
   private authToken?: string;
   private userId?: string;
   private houseId?: string;
   private deviceIds?: string[];
+  private readonly models = new Map<string, ThermostatModel>();
 
   constructor(
-    private readonly log: Logger,
+    public readonly log: Logger,
     private readonly config: PlatformConfig,
-  ) { }
+  ) {
+  }
 
   async login(): Promise<void> {
     const username = this.config.username;
@@ -107,119 +105,49 @@ export class IntelliClimaAPIConsumer {
         config: deviceData.config ? JSON.parse(deviceData.config.toString()) : deviceData.config,
       };
     });
+    for (const device of getDeviceResponse.data) {
+      this.registerModel(device.model.modello);
+    }
     this.log.debug(JSON.stringify(getDeviceResponse));
     return getDeviceResponse;
   }
 
+  async post(path: string, body?: unknown, authenticated = false): Promise<unknown> {
+    const headers = authenticated ? { Token: this.authToken, Tokenid: this.userId, Reqid: 'xxx' } : undefined;
+    return (await axios.post(this.generateReadUrl(path), body, { headers })).data;
+  }
+
   async setDeviceTargetTemperature(thermostat: ThermostatAccesory, temperature: number): Promise<void> {
-    if (CH180_MODELS.includes(thermostat.model)) {
-      await this.setCH180ManualTemperature(thermostat, temperature);
-      return;
+    const model = this.models.get(thermostat.model);
+    if (!model) {
+      return this.logUnsupportedWrite(thermostat);
     }
-    if (!C800_MODELS.includes(thermostat.model)) {
-      this.logUnsupportedWrite(thermostat);
-      return;
-    }
-    const modeValue = this.thermostatStatusEnumToIntelliClima(thermostat.handleTargetHeatingCoolingStateGet());
-    const apiUrl = this.generateReadUrl('C800/scrivi/');
-    const updateModeBody = {
-      serial: thermostat.serialNumber,
-      w_Tset_Tman: temperature,
-      mode: modeValue,
-    };
-    this.log.info(`Changing temperature to ${temperature} for device: ${thermostat.name}`);
-    this.log.debug(JSON.stringify(updateModeBody));
-    try {
-      const changeConfigResponse = (await axios.post(apiUrl, updateModeBody)).data;
-      this.log.debug(JSON.stringify(changeConfigResponse));
-      return;
-    } catch (error) {
-      this.log.error(`Error while changing temperature to ${temperature} for device: ${thermostat.name}`);
-      this.log.debug(JSON.stringify(error));
-    }
+    await model.setTargetTemperature(thermostat, temperature);
   }
 
   async changeMode(thermostat: ThermostatAccesory, mode: ThermostatStatusEnum): Promise<void> {
-    if (CH180_MODELS.includes(thermostat.model)) {
-      await this.changeCH180Mode(thermostat, mode);
-      return;
+    const model = this.models.get(thermostat.model);
+    if (!model) {
+      return this.logUnsupportedWrite(thermostat);
     }
-    if (!C800_MODELS.includes(thermostat.model)) {
-      this.logUnsupportedWrite(thermostat);
-      return;
-    }
-    const modeValue = this.thermostatStatusEnumToIntelliClima(mode);
-    const apiUrl = this.generateReadUrl('C800/scrivi/');
-    const updateModeBody = {
-      serial: thermostat.serialNumber,
-      mode: modeValue,
-      w_Tset_Tman: thermostat.handleTargetTemperatureGet(),
-    };
-    this.log.info(`Changing mode to ${mode} for device: ${thermostat.name}`);
-    this.log.debug(JSON.stringify(updateModeBody));
-    try {
-      const changeConfigResponse = (await axios.post(apiUrl, updateModeBody)).data;
-      this.log.debug(JSON.stringify(changeConfigResponse));
-      return;
-    } catch (error) {
-      this.log.error(`Error while changing mode to ${mode} for device: ${thermostat.name}`);
-      this.log.debug(JSON.stringify(error));
-    }
-  }
-
-  private async setCH180ManualTemperature(thermostat: ThermostatAccesory, temperature: number): Promise<void> {
-    const { season, zone } = thermostat;
-    this.log.info(`Changing temperature to ${temperature} for device: ${thermostat.name}`);
-    try {
-      // Same sequence as the official app: set the manual temperature, wait, then switch to manual mode.
-      await this.sendCronoCommand(thermostat.serialNumber, manualTemperatureFrame(temperature, season, zone));
-      await delay(CH180_COMMAND_DELAY_MS);
-      await this.sendCronoCommand(thermostat.serialNumber, modeFrame(CHMode.MANUAL, season, zone));
-    } catch (error) {
-      this.log.error(`Error while changing temperature to ${temperature} for device: ${thermostat.name}`);
-      this.log.debug(JSON.stringify(error));
-    }
-  }
-
-  private async changeCH180Mode(thermostat: ThermostatAccesory, mode: ThermostatStatusEnum): Promise<void> {
-    if (mode === ThermostatStatusEnum.HEAT) {
-      // HomeKit HEAT = CH manual mode at the current target temperature.
-      await this.setCH180ManualTemperature(thermostat, thermostat.targetTemperatureCelsius);
-      return;
-    }
-    const chMode = mode === ThermostatStatusEnum.OFF ? CHMode.OFF : mode === ThermostatStatusEnum.AUTO ? CHMode.AUTO : undefined;
-    if (chMode === undefined) {
-      this.log.warn(`Mode ${mode} is not supported for ${thermostat.model} (${thermostat.name}). ` +
-        'Cooling requires changing the season from the IntelliClima app.');
-      return;
-    }
-    const { season, zone } = thermostat;
-    this.log.info(`Changing mode to ${mode} for device: ${thermostat.name}`);
-    try {
-      await this.sendCronoCommand(thermostat.serialNumber, CH_PRE_MODE_CHANGE_FRAME);
-      await this.sendCronoCommand(thermostat.serialNumber, modeFrame(chMode, season, zone));
-    } catch (error) {
-      this.log.error(`Error while changing mode to ${mode} for device: ${thermostat.name}`);
-      this.log.debug(JSON.stringify(error));
-    }
-  }
-
-  private async sendCronoCommand(serial: string, frame: string): Promise<void> {
-    const apiUrl = this.generateReadUrl(`crono/send/${encodeURIComponent(serial)}/${frame}`);
-    const headers = {
-      'Token': this.authToken,
-      'Tokenid': this.userId,
-      'Reqid': 'xxx',
-    };
-    this.log.debug(`Sending command ${frame} to ${serial}`);
-    const response = (await axios.post(apiUrl, '', { headers })).data;
-    this.log.debug(JSON.stringify(response));
+    await model.changeMode(thermostat, mode);
   }
 
   private logUnsupportedWrite(thermostat: ThermostatAccesory): void {
     this.log.error(`Trying to update info for ${thermostat.model}. ` +
       `Only ${SUPPORTED_MODELS.join(', ')} models are supported to update values at this moment. ` +
       'Open an issue and share the log with your model or feel free to open a PR to add support for other models');
+  }
+
+  private registerModel(modelName: string): void {
+    if (this.models.has(modelName)) {
+      return;
+    }
+    if (C800Thermostat.supports(modelName)) {
+      this.models.set(modelName, new C800Thermostat(this));
+    } else if (CH180Thermostat.supports(modelName)) {
+      this.models.set(modelName, new CH180Thermostat(this));
+    }
   }
 
   private async setHouseAndDeviceIds(): Promise<void> {
@@ -246,20 +174,5 @@ export class IntelliClimaAPIConsumer {
     return `${FCIC_CONFIG_SERVER_HTTP}${FCIC_CONFIG_API_FOLDER_MONO}${path}`;
   }
 
-  private thermostatStatusEnumToIntelliClima(status: ThermostatStatusEnum): number {
-    if (status === ThermostatStatusEnum.OFF) {
-      return 0;
-    }
-    if (status === ThermostatStatusEnum.HEAT) {
-      return 1;
-    }
-    if (status === ThermostatStatusEnum.COOL) {
-      return 0;
-    }
-    if (status === ThermostatStatusEnum.AUTO) {
-      return 2;
-    }
-    return 0;
-  }
 }
 

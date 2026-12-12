@@ -2,7 +2,7 @@ import { API, Characteristic, CharacteristicValue, Logger, PlatformAccessory, Pl
 import { IntelliClimaAPIConsumer } from '../intelliclima/intelliclima-api-consumer.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from '../settings.js';
 import { IntelliClimaDevice, IntelliClimaGetDeviceResponse } from '../intelliclima/intelliclima-types.js';
-import { CHMode, CHSeason } from '../intelliclima/ch180-commands.js';
+import { CHMode, CHSeason } from '../intelliclima/thermostats/ch180-thermostat.js';
 import { CH180_MODELS } from '../settings.js';
 
 export enum ThermostatStatusEnum {
